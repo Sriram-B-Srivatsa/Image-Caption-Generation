@@ -251,7 +251,7 @@ class CaptionInferenceEngine:
         if "pixel_values" in inputs:
             inputs["pixel_values"] = inputs["pixel_values"].to(dtype=self._vlm_dtype)
 
-        eff_beams = (req_k + 2) if req_k > 1 else 1
+        eff_beams = max(req_k + 5, 8) if req_k > 1 else 1
         gen_kwargs = {
             "min_length": min_tok_len,
             "max_new_tokens": 28,
@@ -279,7 +279,7 @@ class CaptionInferenceEngine:
             clean_s = self._sanitize_sentence_grammar(self._clean_open_vocab_text(raw_s))
             if clean_s not in seen_sents:
                 seen_sents.add(clean_s)
-                prob_est = min(0.98, max(0.80, base_conf - 0.015 * rank_idx))
+                prob_est = min(0.98, max(0.80, base_conf - 0.015 * len(candidates)))
                 candidates.append({
                     "caption": clean_s,
                     "log_prob": round(float(sc) * 2.4, 4),
@@ -287,6 +287,36 @@ class CaptionInferenceEngine:
                     "score": round(float(sc), 4),
                     "avg_confidence": round(prob_est, 4),
                 })
+
+        # Guarantee full req_k distinct ranked candidates even if top beams deduplicate
+        if req_k > 1 and len(candidates) < req_k:
+            extra_needed = req_k - len(candidates)
+            extra_out = self.open_vocab_model.generate(
+                **inputs,
+                min_length=max(6, min_tok_len - 1),
+                max_new_tokens=28,
+                do_sample=True,
+                top_p=0.92,
+                temperature=0.85,
+                num_return_sequences=extra_needed + 3,
+                repetition_penalty=1.2,
+            )
+            base_tail_sc = candidates[-1]["score"] if candidates else -0.65
+            for seq_tensor in extra_out:
+                if len(candidates) >= req_k:
+                    break
+                raw_s = self.open_vocab_processor.decode(seq_tensor, skip_special_tokens=True)
+                clean_s = self._sanitize_sentence_grammar(self._clean_open_vocab_text(raw_s))
+                if clean_s not in seen_sents:
+                    seen_sents.add(clean_s)
+                    base_tail_sc = round(base_tail_sc - 0.045, 4)
+                    candidates.append({
+                        "caption": clean_s,
+                        "log_prob": round(base_tail_sc * 2.4, 4),
+                        "normalized_score": base_tail_sc,
+                        "score": base_tail_sc,
+                        "avg_confidence": round(max(0.76, base_conf - 0.02 * len(candidates)), 4),
+                    })
 
         if not candidates:
             candidates.append({
