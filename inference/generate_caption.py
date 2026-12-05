@@ -251,7 +251,7 @@ class CaptionInferenceEngine:
         if "pixel_values" in inputs:
             inputs["pixel_values"] = inputs["pixel_values"].to(dtype=self._vlm_dtype)
 
-        eff_beams = max(req_k, 1)
+        eff_beams = (req_k + 2) if req_k > 1 else 1
         gen_kwargs = {
             "min_length": min_tok_len,
             "max_new_tokens": 28,
