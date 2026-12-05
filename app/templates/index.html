@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neural Caption</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=6.3" />
+</head>
+<body>
+  <input type="file" id="globalFileInput" accept="image/png,image/jpeg,image/webp" hidden />
+
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">NC</div>
+        <span class="brand-title">Neural Caption</span>
+      </div>
+      <nav class="nav-tabs" role="tablist" aria-label="Workspace Tabs">
+        <button class="nav-tab active" role="tab" aria-selected="true" data-tab="studio">Caption Studio</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="whatif">What-If Lab</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="arena">Model Arena</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="autoencoder">Autoencoder Lab</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="benchmarks">Benchmarks</button>
+        <button class="nav-tab" role="tab" aria-selected="false" data-tab="docs">Docs</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Shared Control Bar (visible on Caption Studio & What-If Lab only) -->
+    <section class="control-bar" id="globalControlBar">
+      <div class="control-group">
+        <label class="control-label">Photograph</label>
+        <button type="button" class="btn-secondary upload-trigger">Upload Photograph</button>
+      </div>
+      <div class="control-group grow">
+        <label class="control-label" for="archSelect">Neural Architecture</label>
+        <select id="archSelect" class="control-select">
+          <option value="cnn_lstm_baseline">Exp 1: ResNet-50 + Baseline LSTM</option>
+          <option value="cnn_lstm_attention">Exp 2: ResNet-50 + Bahdanau Attention + LSTM</option>
+          <option value="cnn_ae_attention_lstm" selected>Exp 3: ResNet-50 + Autoencoders + Attention + LSTM</option>
+          <option value="cnn_transformer">Exp 4: ResNet-50 + 3-Layer Transformer Decoder</option>
+          <option value="efficientnet_lstm_attention">Exp 5: EfficientNet-B0 + Attention + LSTM</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label class="control-label" for="beamSelect">Beam Search Width</label>
+        <select id="beamSelect" class="control-select">
+          <option value="1">k = 1 (Greedy)</option>
+          <option value="3" selected>k = 3 (Balanced)</option>
+          <option value="5">k = 5 (Deep Search)</option>
+        </select>
+      </div>
+      <div class="control-group action-group" id="studioActionWrap">
+        <label class="control-label">&nbsp;</label>
+        <button type="button" class="btn-primary" id="runCaptionBtn">Generate Caption</button>
+      </div>
+    </section>
+
+    <!-- TAB 1: CAPTION STUDIO -->
+    <section class="tab-panel active" id="panel-studio" role="tabpanel">
+      <div class="spinner-overlay hidden" id="spinner-studio">
+        <div class="orbital-spinner"></div>
+        <div class="spinner-text">Generating caption and spatial attention maps...</div>
+      </div>
+
+      <div class="studio-grid" id="studioGrid">
+        <article class="card visual-card" id="studioVisualCard">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Visual Attention</h2>
+              <p class="card-sub">Hover over any generated word to spotlight its active 7x7 region</p>
+            </div>
+            <div class="mode-pills" id="visualModePills">
+              <button type="button" class="pill active" data-mode="interactive">Interactive 7x7</button>
+              <button type="button" class="pill" data-mode="gradcam">Grad-CAM</button>
+              <button type="button" class="pill" data-mode="grid">Word Grid</button>
+            </div>
+          </div>
+
+          <div class="visual-stage" id="interactiveStage">
+            <div class="empty-state" id="studioEmpty">
+              Upload a photograph and click Generate Caption to inspect predictions.
+            </div>
+            <canvas id="spotlightCanvas" class="spotlight-canvas hidden"></canvas>
+            <div class="stage-footer hidden" id="spotlightFooter">
+              <span class="focus-badge" id="focusWordBadge">Cumulative Focus</span>
+              <button type="button" class="btn-ghost" id="resetFocusBtn">Reset to Cumulative Focus</button>
+            </div>
+          </div>
+
+          <div class="visual-stage hidden" id="gradcamStage">
+            <img id="gradcamImg" class="full-visual-img" alt="Grad-CAM saliency overlay" />
+          </div>
+
+          <div class="visual-stage hidden" id="wordGridStage">
+            <img id="wordGridImg" class="full-visual-img word-grid-img" alt="Word-by-word attention grid" />
+          </div>
+        </article>
+
+        <article class="card output-card" id="studioOutputCard">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Neural Sequence Output</h2>
+              <p class="card-sub" id="archTitleSub">Ready for inference</p>
+            </div>
+            <span class="metric-chip" id="confChip">Confidence: --</span>
+          </div>
+
+          <div class="caption-box">
+            <div class="caption-label">Beam Search Caption</div>
+            <div class="caption-text" id="beamCaptionText">Upload a photograph and click Generate Caption.</div>
+          </div>
+
+          <div class="caption-secondary">
+            <span class="sec-label">Greedy Decode:</span>
+            <span id="greedyCaptionText">--</span>
+          </div>
+
+          <div class="word-chips-section">
+            <div class="section-mini-title">Token Attention Spotlight (Hover Word)</div>
+            <div class="word-chips" id="wordChipsContainer"></div>
+          </div>
+
+          <div class="metrics-row">
+            <div class="mini-metric">
+              <div class="mini-label">Beam Latency</div>
+              <div class="mini-val" id="beamLatVal">--</div>
+            </div>
+            <div class="mini-metric">
+              <div class="mini-label">Greedy Latency</div>
+              <div class="mini-val" id="greedyLatVal">--</div>
+            </div>
+            <div class="mini-metric">
+              <div class="mini-label">AE Recon MSE</div>
+              <div class="mini-val" id="aeMseVal">--</div>
+            </div>
+            <div class="mini-metric">
+              <div class="mini-label">AE PSNR</div>
+              <div class="mini-val" id="aePsnrVal">--</div>
+            </div>
+          </div>
+
+          <div class="beam-list-section">
+            <div class="section-mini-title">Ranked Beam Candidates</div>
+            <div class="beam-list" id="beamList"></div>
+          </div>
+        </article>
+      </div>
+
+      <article class="card mt-20">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">LSTM Gate Internal Mean Activations</h2>
+            <p class="card-sub">Per-step mean gate activations across Forget (f), Input (i), Candidate (g), and Output (o) gates</p>
+          </div>
+        </div>
+        <div class="gates-stage">
+          <div class="empty-state compact" id="gatesEmpty">Run caption generation to view LSTM gate activation trajectories.</div>
+          <img id="gatesImg" class="full-visual-img hidden" alt="LSTM gate internal mean activations" />
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 2: WHAT-IF LAB -->
+    <section class="tab-panel" id="panel-whatif" role="tabpanel">
+      <div class="spinner-overlay hidden" id="spinner-whatif">
+        <div class="orbital-spinner"></div>
+        <div class="spinner-text">Running counterfactual spatial perturbation...</div>
+      </div>
+
+      <div class="two-col-grid">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">7x7 Spatial Masking Canvas</h2>
+              <p class="card-sub">Click or drag cells to occlude regions, then run counterfactual analysis</p>
+            </div>
+            <span class="metric-chip" id="maskedCountChip">0 cells masked</span>
+          </div>
+
+          <div class="canvas-wrap">
+            <div class="empty-state" id="whatifEmpty">Upload a photograph to enable the 7x7 spatial masking grid.</div>
+            <canvas id="whatifCanvas" class="whatif-canvas hidden"></canvas>
+          </div>
+
+          <div class="whatif-controls">
+            <div class="preset-row">
+              <button type="button" class="btn-chip" data-preset="peak">Peak Attention</button>
+              <button type="button" class="btn-chip" data-preset="center">Center Region</button>
+              <button type="button" class="btn-chip" data-preset="lower_right">Lower-Right</button>
+              <button type="button" class="btn-chip" data-preset="sky">Upper Sky</button>
+              <button type="button" class="btn-chip danger" id="clearMaskBtn">Clear Mask</button>
+            </div>
+
+            <div class="whatif-options">
+              <div class="opt-item">
+                <label class="control-label" for="perturbModeSelect">Perturbation Mode</label>
+                <select id="perturbModeSelect" class="control-select">
+                  <option value="blackout" selected>Blackout (Zero Pixels)</option>
+                  <option value="blur">Gaussian Blur</option>
+                  <option value="noise">Gaussian Noise</option>
+                  <option value="mean">Mean Color Fill</option>
+                </select>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="suppressFeatureChk" checked />
+                <span>Suppress 49x2048 CNN feature cells</span>
+              </label>
+            </div>
+
+            <button type="button" class="btn-primary full-width" id="runWhatifBtn">Run Analysis</button>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Counterfactual Caption Shift</h2>
+              <p class="card-sub">Original prediction compared against occluded prediction</p>
+            </div>
+            <span class="metric-chip" id="whatifSimChip">Similarity: --</span>
+          </div>
+
+          <div class="caption-box">
+            <div class="caption-label">Original Caption</div>
+            <div class="caption-text small" id="wiOrigCaption">--</div>
+          </div>
+
+          <div class="caption-box highlight-box">
+            <div class="caption-label">Counterfactual Caption (Masked)</div>
+            <div class="caption-text small" id="wiPertCaption">--</div>
+          </div>
+
+          <div class="diff-row">
+            <div>
+              <div class="section-mini-title">Removed Words</div>
+              <div class="diff-chips" id="wiRemovedChips"></div>
+            </div>
+            <div>
+              <div class="section-mini-title">Added Words</div>
+              <div class="diff-chips" id="wiAddedChips"></div>
+            </div>
+          </div>
+
+          <div class="metrics-row three-col">
+            <div class="mini-metric">
+              <div class="mini-label">Confidence Shift</div>
+              <div class="mini-val" id="wiConfDelta">--</div>
+            </div>
+            <div class="mini-metric">
+              <div class="mini-label">AE MSE Shift</div>
+              <div class="mini-val" id="wiAeDelta">--</div>
+            </div>
+            <div class="mini-metric">
+              <div class="mini-label">Latency</div>
+              <div class="mini-val" id="wiLatVal">--</div>
+            </div>
+          </div>
+
+          <div class="caption-secondary" style="margin-top: 4px;">
+            <span class="sec-label">Original Greedy (k = 1):</span>
+            <span id="wiOrigGreedy">--</span>
+          </div>
+          <div class="caption-secondary">
+            <span class="sec-label">Masked Greedy (k = 1):</span>
+            <span id="wiPertGreedy">--</span>
+          </div>
+
+          <div class="caption-box" style="margin-bottom: 0;">
+            <div class="caption-label">Counterfactual Diagnosis</div>
+            <div class="caption-secondary" style="margin-bottom: 6px;">
+              <span class="sec-label">Occlusion Summary:</span>
+              <span id="wiSummaryMeta">Select cells on the 7x7 grid and click Run Analysis.</span>
+            </div>
+            <div class="caption-secondary" style="margin-bottom: 0;">
+              <span class="sec-label">Grounding Verdict:</span>
+              <span id="wiVerdict">--</span>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <article class="card mt-20">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">4-Panel Spatial Attention Redirection</h2>
+            <p class="card-sub">Original image, occluded image, attention redistribution map, and delta shift</p>
+          </div>
+          <button type="button" class="btn-secondary hidden" id="expandWhatifBtn">Expand</button>
+        </div>
+        <div class="panel-img-stage">
+          <div class="empty-state compact" id="whatifPlotEmpty">Run counterfactual analysis to view the 4-panel attention comparison.</div>
+          <img id="whatifPlotImg" class="full-visual-img hidden" alt="4-Panel Spatial Attention Redirection" />
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 3: MODEL ARENA -->
+    <section class="tab-panel" id="panel-arena" role="tabpanel">
+      <div class="spinner-overlay hidden" id="spinner-arena">
+        <div class="orbital-spinner"></div>
+        <div class="spinner-text">Running all 5 neural architectures...</div>
+      </div>
+
+      <div class="tab-toolbar">
+        <div>
+          <h2 class="card-title">Model Arena</h2>
+          <p class="card-sub">Side-by-side captioning comparison across all five trained architectures</p>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn-secondary upload-trigger">Upload Photograph</button>
+          <button type="button" class="btn-primary" id="runArenaBtn">Compare All 5 Architectures</button>
+        </div>
+      </div>
+
+      <div class="arena-layout">
+        <article class="card arena-preview-card">
+          <div class="card-header">
+            <h3 class="card-title">Input Photograph</h3>
+          </div>
+          <div class="preview-frame">
+            <div class="empty-state compact" id="arenaPreviewEmpty">Upload a photograph to preview and compare models.</div>
+            <img id="arenaPreviewImg" class="crisp-preview-img hidden" alt="Uploaded photograph" />
+          </div>
+        </article>
+
+        <article class="card arena-results-card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Architecture Predictions</h3>
+              <p class="card-sub" id="arenaSubLabel">Beam search (k = 3) vs. Greedy decode (k = 1), confidence, and inference latency</p>
+            </div>
+            <span class="metric-chip" id="arenaLatChip">Total: --</span>
+          </div>
+          <div class="table-wrap">
+            <div class="empty-state compact" id="arenaTableEmpty">Click Compare All 5 Architectures to run side-by-side inference.</div>
+            <table class="data-table hidden" id="arenaTable">
+              <thead>
+                <tr>
+                  <th>Architecture</th>
+                  <th id="arenaBeamColHeader">Beam Caption (k = 3)</th>
+                  <th>Greedy Caption (k = 1)</th>
+                  <th>Confidence</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="arenaTbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 4: AUTOENCODER LAB -->
+    <section class="tab-panel" id="panel-autoencoder" role="tabpanel">
+      <div class="spinner-overlay hidden" id="spinner-ae">
+        <div class="orbital-spinner"></div>
+        <div class="spinner-text">Running convolutional denoising autoencoder...</div>
+      </div>
+
+      <div class="tab-toolbar">
+        <div>
+          <h2 class="card-title">Autoencoder Denoising Lab</h2>
+          <p class="card-sub">Inject Gaussian noise, reconstruct via 2D Conv Denoising Autoencoder, and inspect pixel error</p>
+        </div>
+        <div class="toolbar-actions">
+          <div class="slider-inline">
+            <label class="control-label" for="noiseSlider">Noise Level: <strong id="noiseValLabel">0.18</strong></label>
+            <input type="range" id="noiseSlider" min="0.05" max="0.45" step="0.01" value="0.18" />
+          </div>
+          <button type="button" class="btn-secondary upload-trigger">Upload Photograph</button>
+          <button type="button" class="btn-primary" id="runAeBtn">Run Denoising</button>
+        </div>
+      </div>
+
+      <div class="metrics-row mb-20">
+        <div class="mini-metric">
+          <div class="mini-label">Reconstruction MSE</div>
+          <div class="mini-val" id="aeTabMse">--</div>
+        </div>
+        <div class="mini-metric">
+          <div class="mini-label">Reconstruction MAE</div>
+          <div class="mini-val" id="aeTabMae">--</div>
+        </div>
+        <div class="mini-metric">
+          <div class="mini-label">PSNR (dB)</div>
+          <div class="mini-val" id="aeTabPsnr">--</div>
+        </div>
+        <div class="mini-metric">
+          <div class="mini-label">Distribution Match</div>
+          <div class="mini-val" id="aeTabOod">--</div>
+        </div>
+      </div>
+
+      <div class="arena-layout">
+        <article class="card">
+          <div class="card-header">
+            <h3 class="card-title">Input Photograph</h3>
+          </div>
+          <div class="preview-frame">
+            <div class="empty-state compact" id="aePreviewEmpty">Upload a photograph to preview before denoising.</div>
+            <img id="aePreviewImg" class="crisp-preview-img hidden" alt="Uploaded photograph" />
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">5-Panel Denoising Reconstruction</h3>
+              <p class="card-sub">Clean input, noisy input, reconstructed output, absolute residual error map, and latent bottleneck energy</p>
+            </div>
+            <button type="button" class="btn-secondary hidden" id="expandAeBtn">Expand</button>
+          </div>
+          <div class="panel-img-stage">
+            <div class="empty-state compact" id="aePlotEmpty">Upload a photograph and click Run Denoising to inspect reconstruction quality.</div>
+            <img id="aePlotImg" class="full-visual-img hidden" alt="5-Panel Denoising Autoencoder Comparison" />
+          </div>
+
+          <div class="caption-box mt-20" style="margin-bottom: 0;">
+            <div class="caption-label">Autoencoder Pipeline &amp; Live Diagnosis</div>
+            <div class="caption-secondary" style="margin-bottom: 8px;">
+              <span class="sec-label">Compression Flow:</span>
+              <span>224x224x3 RGB &rarr; 5 Strided Conv Blocks &rarr; 7x7x512 Latent Bottleneck &rarr; 5 Transposed Conv Blocks &rarr; 224x224x3 Clean Output</span>
+            </div>
+            <div class="caption-secondary" style="margin-bottom: 8px;">
+              <span class="sec-label">Panel Legend:</span>
+              <span>(1) Clean Input &bull; (2) Gaussian Noisy Input &bull; (3) Denoised Output &bull; (4) |Clean &minus; Reconstructed| Error &bull; (5) 7x7 Bottleneck Energy</span>
+            </div>
+            <div class="caption-secondary" style="margin-bottom: 0;">
+              <span class="sec-label">Quality Assessment:</span>
+              <span id="aeDiagnosisText">Click Run Denoising to evaluate PSNR restoration fidelity and noise impact.</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 5: BENCHMARKS -->
+    <section class="tab-panel" id="panel-benchmarks" role="tabpanel">
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Quantitative Benchmark Comparison</h2>
+            <p class="card-sub">Held-out test split evaluation across all five trained architectures</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="benchTable">
+            <thead>
+              <tr>
+                <th>Architecture</th>
+                <th>Backbone</th>
+                <th>BLEU-1</th>
+                <th>BLEU-4</th>
+                <th>METEOR</th>
+                <th>ROUGE-L</th>
+                <th>CIDEr</th>
+                <th>Perplexity</th>
+                <th>Beam (ms)</th>
+                <th>Params</th>
+              </tr>
+            </thead>
+            <tbody id="benchTbody"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <div class="bench-plots-grid mt-20">
+        <article class="card">
+          <div class="card-header"><h3 class="card-title">Architecture Metric Comparison</h3></div>
+          <img src="/results/plots/architecture_benchmark_comparison.png" class="full-visual-img" alt="Architecture benchmark comparison" />
+        </article>
+        <article class="card">
+          <div class="card-header"><h3 class="card-title">Training &amp; Validation Convergence</h3></div>
+          <img src="/results/plots/training_convergence_curves.png" class="full-visual-img" alt="Training convergence curves" />
+        </article>
+        <article class="card span-2">
+          <div class="card-header"><h3 class="card-title">Autoencoder Convergence &amp; Decoding Ablation</h3></div>
+          <img src="/results/plots/autoencoder_and_decoding_ablation.png" class="full-visual-img" alt="Autoencoder and decoding ablation" />
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 6: DOCS -->
+    <section class="tab-panel" id="panel-docs" role="tabpanel">
+      <div class="docs-grid">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">1. Caption Studio</h2>
+              <p class="card-sub">Single-image captioning, visual attention, Grad-CAM, and LSTM gate activations</p>
+            </div>
+          </div>
+          <ul class="doc-list">
+            <li><strong>Neural Architecture</strong>: Selects which of the five trained models runs inference (ResNet-50 or EfficientNet-B0 encoder paired with Baseline LSTM, Bahdanau Attention LSTM, Dual Autoencoder Attention LSTM, or 3-Layer Transformer Decoder).</li>
+            <li><strong>Beam Search Width (k)</strong>: Number of partial caption hypotheses tracked simultaneously (<code>k = 1</code> Greedy, <code>k = 3</code> Balanced, <code>k = 5</code> Deep Search) scored with length normalization (<code>alpha = 0.7</code>).</li>
+            <li><strong>Interactive 7x7 / Reset to Cumulative Focus</strong>: Hovering any word chip spotlights the 7x7 spatial regions attended when predicting that token. Resetting returns to the mean attention averaged across all words.</li>
+            <li><strong>Grad-CAM &amp; Word Grid</strong>: Grad-CAM highlights convolutional gradient evidence across the scene; Word Grid displays a per-token attention thumbnail for every generated word.</li>
+            <li><strong>Confidence &amp; Latency</strong>: Mean per-token softmax probability across the beam caption, plus wall-clock inference time in milliseconds.</li>
+            <li><strong>AE Recon MSE &amp; PSNR</strong>: Autoencoder (AE) pixel reconstruction error and Peak Signal-to-Noise Ratio (dB) from the 2D Conv Denoising Autoencoder.</li>
+            <li><strong>LSTM Gate Internal Mean Activations</strong>: Per-step average activations of the Forget (f), Input (i), Candidate (g), and Output (o) gates inside the LSTM decoder.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">2. What-If Lab</h2>
+              <p class="card-sub">Causal visual grounding via 7x7 spatial occlusion and counterfactual decoding</p>
+            </div>
+          </div>
+          <ul class="doc-list">
+            <li><strong>7x7 Spatial Masking Canvas &amp; Presets</strong>: Click or drag cells to occlude image regions, or apply quick presets (Peak Attention, Center Region, Lower-Right, Upper Sky).</li>
+            <li><strong>Perturbation Modes</strong>:
+              <em>Blackout</em> zeroes pixels inside masked cells;
+              <em>Gaussian Blur</em> destroys fine edges while keeping rough color;
+              <em>Gaussian Noise</em> replaces cells with random noise;
+              <em>Mean Color Fill</em> neutralizes local contrast with the image's average RGB color.
+            </li>
+            <li><strong>Suppress 49x2048 CNN Feature Cells</strong>: When checked, attenuates masked cells directly inside the CNN spatial tensor before attention so neighboring receptive fields cannot leak occluded context. When unchecked, only raw pixels are masked.</li>
+            <li><strong>Counterfactual Readout</strong>: Compares Original vs. Masked captions, lists Removed/Added words, token Similarity (%), Confidence Shift, AE MSE Shift, and renders the expandable 4-Panel Spatial Attention Redirection plot.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">3. Model Arena — How It Is Computed</h2>
+              <p class="card-sub">Step-by-step execution across all five architectures on the same photograph</p>
+            </div>
+          </div>
+          <ul class="doc-list">
+            <li><strong>Shared Preprocessing</strong>: The uploaded photograph is converted to RGB and normalized once into a <code>224x224</code> tensor, while the 2D Conv Denoising Autoencoder checks reconstruction MSE (threshold <code>0.0115</code>).</li>
+            <li><strong>Per-Model Forward Pass</strong>: Each of the 5 architectures runs its corresponding CNN spatial encoder (ResNet-50 or EfficientNet-B0) to extract <code>49x2048</code> region vectors, followed by both Greedy decoding and Beam Search (<code>k = 3</code>, <code>alpha = 0.7</code>).</li>
+            <li><strong>Confidence Calculation</strong>: Computed as the arithmetic mean of the softmax token probabilities selected along the top beam hypothesis.</li>
+            <li><strong>Latency Timing</strong>: Each model's beam decoding pass is timed independently with <code>time.perf_counter()</code> in milliseconds; Total Latency sums the full 5-model pass.</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">4. Autoencoder Lab</h2>
+              <p class="card-sub">2D Convolutional Denoising Autoencoder (AE) restoration and domain check</p>
+            </div>
+          </div>
+          <ul class="doc-list">
+            <li><strong>Purpose</strong>: Tests how well the trained 2D Conv Denoising Autoencoder removes synthetic Gaussian noise and detects domain-shifted inputs.</li>
+            <li><strong>Noise Level Slider</strong>: Controls the standard deviation (<code>sigma</code>, 0.05 to 0.45) of Gaussian noise injected into the image before encoding.</li>
+            <li><strong>Architecture Flow</strong>: Compresses <code>224x224x3</code> through 5 strided conv blocks into a <code>7x7x512</code> latent bottleneck, then reconstructs via 5 transposed conv blocks.</li>
+            <li><strong>Metrics &amp; 5-Panel Plot</strong>: Reports Reconstruction MSE, MAE, PSNR (dB), and Distribution Match (<code>In-Domain</code> vs. <code>Out-of-Distribution</code> at threshold <code>0.0115</code>), paired with an expandable 5-panel visualization (Clean, Noisy, Reconstructed, Residual Error, and Bottleneck Energy).</li>
+          </ul>
+        </article>
+
+        <article class="card span-2">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">5. Benchmarks &amp; Evaluation Metrics</h2>
+              <p class="card-sub">Offline corpus-level evaluation on the held-out test split (zero image leakage)</p>
+            </div>
+          </div>
+          <ul class="doc-list two-col-list">
+            <li><strong>BLEU-1 &amp; BLEU-4</strong>: 1-gram and 4-gram precision overlap between generated captions and human reference captions.</li>
+            <li><strong>METEOR</strong>: Harmonic mean of unigram precision and recall incorporating stemming and synonym alignment.</li>
+            <li><strong>ROUGE-L</strong>: Longest Common Subsequence (LCS) overlap capturing sentence-level fluency and ordering.</li>
+            <li><strong>CIDEr</strong>: TF-IDF weighted n-gram consensus across all 5 reference captions, rewarding visually specific terms.</li>
+            <li><strong>Perplexity (PPL)</strong>: Exponential of cross-entropy loss (<code>exp(loss)</code>); lower values indicate higher predictive certainty.</li>
+            <li><strong>Beam (ms) &amp; Params</strong>: Average GPU beam-search latency per image and trainable parameter count in millions.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toastBanner" role="status" aria-live="polite"></div>
+
+  <!-- Enlarged Lightbox Modal -->
+  <div class="lightbox hidden" id="imageLightbox" role="dialog" aria-modal="true" aria-label="Enlarged Visualization">
+    <div class="lightbox-backdrop" id="lightboxBackdrop"></div>
+    <div class="lightbox-content">
+      <div class="lightbox-header">
+        <span class="lightbox-title" id="lightboxTitle">Enlarged View</span>
+        <button type="button" class="btn-secondary" id="lightboxCloseBtn">Close</button>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" alt="Enlarged figure" />
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=6.3"></script>
+</body>
+</html>

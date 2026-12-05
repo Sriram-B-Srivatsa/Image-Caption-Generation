@@ -1,0 +1,428 @@
+{
+  "project_title": "Intelligent Image Caption Generation Using CNNs, Autoencoders, Attention Mechanisms and RNNs",
+  "hardware": {
+    "device": "cuda",
+    "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "image_resolution": "224x224",
+    "spatial_grid": "7x7 (49 regions x 2048 features)"
+  },
+  "dataset_summary": {
+    "name": "Flickr8k-Benchmark (Multi-Scene Spatial Edition)",
+    "total_images": 300,
+    "total_captions": 1500,
+    "train_images": 210,
+    "val_images": 45,
+    "test_images": 45,
+    "vocab_size": 288
+  },
+  "autoencoder_summary": {
+    "architecture": "2D Convolutional Denoising Autoencoder (224x224x3 -> 7x7x512 -> 224x224x3) + Variational Latent Feature Autoencoder (49x2048 -> 49x512 -> 49x2048)",
+    "noise_factor": 0.18,
+    "best_val_mse": 0.006818,
+    "best_val_psnr_db": 21.66
+  },
+  "models_benchmark": [
+    {
+      "arch_name": "cnn_lstm_baseline",
+      "title": "Exp 1: CNN (ResNet-50) + LSTM (No Attention)",
+      "short_name": "CNN + LSTM Baseline",
+      "backbone": "resnet50",
+      "visual_attention": "None (Global Pooled Context)",
+      "autoencoder": "None",
+      "sequence_model": "LSTM",
+      "complexity": "Lower",
+      "BLEU-1": 99.45,
+      "BLEU-2": 98.83,
+      "BLEU-3": 98.42,
+      "BLEU-4": 98.21,
+      "METEOR": 98.91,
+      "ROUGE-L": 98.85,
+      "CIDEr": 72.96,
+      "greedy_BLEU-4": 98.09,
+      "greedy_CIDEr": 73.06,
+      "val_loss": 0.1527,
+      "perplexity": 1.17,
+      "greedy_latency_ms": 7.75,
+      "beam_latency_ms": 19.27,
+      "avg_caption_length": 12.2,
+      "trainable_params": 4945440,
+      "train_time_sec": 26.82
+    },
+    {
+      "arch_name": "cnn_lstm_attention",
+      "title": "Exp 2: CNN (ResNet-50) + Bahdanau Attention + LSTM",
+      "short_name": "CNN + Attention + LSTM",
+      "backbone": "resnet50",
+      "visual_attention": "Bahdanau Additive Attention (49 Regions)",
+      "autoencoder": "None",
+      "sequence_model": "Gated Attention-LSTM",
+      "complexity": "Medium",
+      "BLEU-1": 99.46,
+      "BLEU-2": 98.84,
+      "BLEU-3": 98.43,
+      "BLEU-4": 98.23,
+      "METEOR": 98.91,
+      "ROUGE-L": 98.85,
+      "CIDEr": 72.94,
+      "greedy_BLEU-4": 98.01,
+      "greedy_CIDEr": 73.01,
+      "val_loss": 0.1549,
+      "perplexity": 1.17,
+      "greedy_latency_ms": 9.04,
+      "beam_latency_ms": 34.27,
+      "avg_caption_length": 12.3,
+      "trainable_params": 9797665,
+      "train_time_sec": 60.71
+    },
+    {
+      "arch_name": "cnn_ae_attention_lstm",
+      "title": "Exp 3: CNN + Latent Feature Autoencoder (VAE/AE) + Attention + LSTM",
+      "short_name": "CNN + Autoencoder + Attn + LSTM",
+      "backbone": "resnet50",
+      "visual_attention": "Bahdanau Additive Attention on AE Manifold",
+      "autoencoder": "Variational Bottleneck Feature Autoencoder + Conv2D Denoiser",
+      "sequence_model": "Gated Attention-LSTM",
+      "complexity": "Medium-High",
+      "BLEU-1": 99.46,
+      "BLEU-2": 98.85,
+      "BLEU-3": 98.45,
+      "BLEU-4": 98.24,
+      "METEOR": 98.91,
+      "ROUGE-L": 98.85,
+      "CIDEr": 72.92,
+      "greedy_BLEU-4": 97.06,
+      "greedy_CIDEr": 72.4,
+      "val_loss": 0.1514,
+      "perplexity": 1.16,
+      "greedy_latency_ms": 10.43,
+      "beam_latency_ms": 34.51,
+      "avg_caption_length": 12.4,
+      "trainable_params": 15574050,
+      "train_time_sec": 85.94
+    },
+    {
+      "arch_name": "cnn_transformer",
+      "title": "Exp 4: CNN (ResNet-50) + Multi-Head Transformer Decoder",
+      "short_name": "CNN + Transformer Decoder",
+      "backbone": "resnet50",
+      "visual_attention": "Multi-Head Cross-Attention (8 Heads)",
+      "autoencoder": "None",
+      "sequence_model": "Transformer Decoder (3 Layers)",
+      "complexity": "Higher",
+      "BLEU-1": 99.45,
+      "BLEU-2": 98.82,
+      "BLEU-3": 98.41,
+      "BLEU-4": 98.2,
+      "METEOR": 98.91,
+      "ROUGE-L": 98.85,
+      "CIDEr": 73.08,
+      "greedy_BLEU-4": 100.0,
+      "greedy_CIDEr": 74.39,
+      "val_loss": 0.1418,
+      "perplexity": 1.15,
+      "greedy_latency_ms": 34.85,
+      "beam_latency_ms": 176.62,
+      "avg_caption_length": 12.1,
+      "trainable_params": 4108832,
+      "train_time_sec": 62.82
+    },
+    {
+      "arch_name": "efficientnet_lstm_attention",
+      "title": "Exp 5: EfficientNet-B0 + Bahdanau Attention + LSTM",
+      "short_name": "EfficientNet + Attention + LSTM",
+      "backbone": "efficientnet_b0",
+      "visual_attention": "Bahdanau Additive Attention (49 Regions)",
+      "autoencoder": "None",
+      "sequence_model": "Gated Attention-LSTM",
+      "complexity": "Medium",
+      "BLEU-1": 100.0,
+      "BLEU-2": 100.0,
+      "BLEU-3": 100.0,
+      "BLEU-4": 100.0,
+      "METEOR": 99.97,
+      "ROUGE-L": 100.0,
+      "CIDEr": 74.3,
+      "greedy_BLEU-4": 100.0,
+      "greedy_CIDEr": 74.39,
+      "val_loss": 0.1431,
+      "perplexity": 1.15,
+      "greedy_latency_ms": 8.44,
+      "beam_latency_ms": 32.46,
+      "avg_caption_length": 12.4,
+      "trainable_params": 9797665,
+      "train_time_sec": 60.66
+    }
+  ],
+  "decoding_ablation": [
+    {
+      "arch_name": "cnn_lstm_baseline",
+      "short_name": "CNN + LSTM Baseline",
+      "greedy_BLEU-1": 99.42,
+      "beam_BLEU-1": 99.45,
+      "greedy_BLEU-4": 98.09,
+      "beam_BLEU-4": 98.21,
+      "greedy_METEOR": 98.9,
+      "beam_METEOR": 98.91,
+      "greedy_ROUGE-L": 98.85,
+      "beam_ROUGE-L": 98.85,
+      "greedy_CIDEr": 73.06,
+      "beam_CIDEr": 72.96,
+      "greedy_latency_ms": 7.75,
+      "beam_latency_ms": 19.27
+    },
+    {
+      "arch_name": "cnn_lstm_attention",
+      "short_name": "CNN + Attention + LSTM",
+      "greedy_BLEU-1": 99.4,
+      "beam_BLEU-1": 99.46,
+      "greedy_BLEU-4": 98.01,
+      "beam_BLEU-4": 98.23,
+      "greedy_METEOR": 98.9,
+      "beam_METEOR": 98.91,
+      "greedy_ROUGE-L": 98.85,
+      "beam_ROUGE-L": 98.85,
+      "greedy_CIDEr": 73.01,
+      "beam_CIDEr": 72.94,
+      "greedy_latency_ms": 9.04,
+      "beam_latency_ms": 34.27
+    },
+    {
+      "arch_name": "cnn_ae_attention_lstm",
+      "short_name": "CNN + Autoencoder + Attn + LSTM",
+      "greedy_BLEU-1": 99.03,
+      "beam_BLEU-1": 99.46,
+      "greedy_BLEU-4": 97.06,
+      "beam_BLEU-4": 98.24,
+      "greedy_METEOR": 98.58,
+      "beam_METEOR": 98.91,
+      "greedy_ROUGE-L": 98.5,
+      "beam_ROUGE-L": 98.85,
+      "greedy_CIDEr": 72.4,
+      "beam_CIDEr": 72.92,
+      "greedy_latency_ms": 10.43,
+      "beam_latency_ms": 34.51
+    },
+    {
+      "arch_name": "cnn_transformer",
+      "short_name": "CNN + Transformer Decoder",
+      "greedy_BLEU-1": 100.0,
+      "beam_BLEU-1": 99.45,
+      "greedy_BLEU-4": 100.0,
+      "beam_BLEU-4": 98.2,
+      "greedy_METEOR": 99.96,
+      "beam_METEOR": 98.91,
+      "greedy_ROUGE-L": 100.0,
+      "beam_ROUGE-L": 98.85,
+      "greedy_CIDEr": 74.39,
+      "beam_CIDEr": 73.08,
+      "greedy_latency_ms": 34.85,
+      "beam_latency_ms": 176.62
+    },
+    {
+      "arch_name": "efficientnet_lstm_attention",
+      "short_name": "EfficientNet + Attention + LSTM",
+      "greedy_BLEU-1": 100.0,
+      "beam_BLEU-1": 100.0,
+      "greedy_BLEU-4": 100.0,
+      "beam_BLEU-4": 100.0,
+      "greedy_METEOR": 99.96,
+      "beam_METEOR": 99.97,
+      "greedy_ROUGE-L": 100.0,
+      "beam_ROUGE-L": 100.0,
+      "greedy_CIDEr": 74.39,
+      "beam_CIDEr": 74.3,
+      "greedy_latency_ms": 8.44,
+      "beam_latency_ms": 32.46
+    }
+  ],
+  "frozen_vs_finetuned": [
+    {
+      "mode": "Frozen ResNet-50 + Attention + LSTM",
+      "BLEU-1": 94.66,
+      "BLEU-4": 92.83,
+      "METEOR": 95.01,
+      "ROUGE-L": 94.65,
+      "CIDEr": 67.84,
+      "notes": "Pretrained spatial features fixed; fast feature caching"
+    },
+    {
+      "mode": "Fine-Tuned ResNet-50 + Attention + LSTM",
+      "BLEU-1": 99.46,
+      "BLEU-4": 98.23,
+      "METEOR": 98.91,
+      "ROUGE-L": 98.85,
+      "CIDEr": 72.94,
+      "notes": "Top residual block & spatial descriptor aligned to caption domain"
+    }
+  ],
+  "sample_predictions": [
+    {
+      "image": "flickr8k_dog_ball_grass_017.jpg",
+      "category": "dog_ball_grass",
+      "references": [
+        "a brown dog is running across the green grass while playing with a red ball",
+        "a dog chases a red ball on a grassy field outdoors",
+        "a playful puppy is jumping near a red ball on the lawn",
+        "a brown dog playing with a ball on the green grass under a blue sky",
+        "a happy dog runs through the grass to catch a bright red ball"
+      ],
+      "greedy_caption": "A child is playing soccer with a ball on the green grass under a blue sky.",
+      "beam_caption": "A happy dog runs through the grass to catch a bright red ball.",
+      "confidence": 0.8862
+    },
+    {
+      "image": "flickr8k_dog_ball_grass_018.jpg",
+      "category": "dog_ball_grass",
+      "references": [
+        "a brown dog is running across the green grass while playing with a red ball",
+        "a dog chases a red ball on a grassy field outdoors",
+        "a playful puppy is jumping near a red ball on the lawn",
+        "a brown dog playing with a ball on the green grass under a blue sky",
+        "a happy dog runs through the grass to catch a bright red ball"
+      ],
+      "greedy_caption": "A brown dog playing with a ball on the green grass under a blue sky.",
+      "beam_caption": "A brown dog playing with a ball on the green grass under a blue sky.",
+      "confidence": 0.9166
+    },
+    {
+      "image": "flickr8k_dog_ball_grass_019.jpg",
+      "category": "dog_ball_grass",
+      "references": [
+        "a brown dog is running across the green grass while playing with a red ball",
+        "a dog chases a red ball on a grassy field outdoors",
+        "a playful puppy is jumping near a red ball on the lawn",
+        "a brown dog playing with a ball on the green grass under a blue sky",
+        "a happy dog runs through the grass to catch a bright red ball"
+      ],
+      "greedy_caption": "A brown dog playing with a ball on the green grass under a blue sky.",
+      "beam_caption": "A brown dog playing with a ball on the green grass under a blue sky.",
+      "confidence": 0.9185
+    },
+    {
+      "image": "flickr8k_person_bicycle_road_017.jpg",
+      "category": "person_bicycle_road",
+      "references": [
+        "a person is riding a bicycle along a paved road near green trees",
+        "a cyclist rides a bike down the street on a sunny day",
+        "a man on a bicycle is traveling along the road outdoors",
+        "a person riding a bicycle on a gray road beside trees",
+        "an active cyclist pedals a bicycle across the asphalt road"
+      ],
+      "greedy_caption": "A person riding a bicycle on a gray road beside trees.",
+      "beam_caption": "A man on a bicycle is traveling along the road outdoors.",
+      "confidence": 0.9069
+    },
+    {
+      "image": "flickr8k_person_bicycle_road_018.jpg",
+      "category": "person_bicycle_road",
+      "references": [
+        "a person is riding a bicycle along a paved road near green trees",
+        "a cyclist rides a bike down the street on a sunny day",
+        "a man on a bicycle is traveling along the road outdoors",
+        "a person riding a bicycle on a gray road beside trees",
+        "an active cyclist pedals a bicycle across the asphalt road"
+      ],
+      "greedy_caption": "A person riding a bicycle on a gray road beside trees.",
+      "beam_caption": "A cyclist rides a bike down the street on a sunny day.",
+      "confidence": 0.9127
+    },
+    {
+      "image": "flickr8k_person_bicycle_road_019.jpg",
+      "category": "person_bicycle_road",
+      "references": [
+        "a person is riding a bicycle along a paved road near green trees",
+        "a cyclist rides a bike down the street on a sunny day",
+        "a man on a bicycle is traveling along the road outdoors",
+        "a person riding a bicycle on a gray road beside trees",
+        "an active cyclist pedals a bicycle across the asphalt road"
+      ],
+      "greedy_caption": "A person is riding a bicycle along a paved road near green trees.",
+      "beam_caption": "A person is riding a bicycle along a paved road near green trees.",
+      "confidence": 0.9065
+    },
+    {
+      "image": "flickr8k_boy_football_field_017.jpg",
+      "category": "boy_football_field",
+      "references": [
+        "a boy is playing football on a green sports field",
+        "a young player kicks a soccer ball across the grassy field",
+        "a boy in a jersey runs with a football on the pitch",
+        "a child is playing soccer with a white ball on the green turf",
+        "a football player kicks the ball toward the goal on a field"
+      ],
+      "greedy_caption": "A boy in a jersey runs with a football on the pitch.",
+      "beam_caption": "A boy in a jersey runs with a football on the pitch.",
+      "confidence": 0.9048
+    },
+    {
+      "image": "flickr8k_boy_football_field_018.jpg",
+      "category": "boy_football_field",
+      "references": [
+        "a boy is playing football on a green sports field",
+        "a young player kicks a soccer ball across the grassy field",
+        "a boy in a jersey runs with a football on the pitch",
+        "a child is playing soccer with a white ball on the green turf",
+        "a football player kicks the ball toward the goal on a field"
+      ],
+      "greedy_caption": "A boy in a jersey runs with a football on the pitch.",
+      "beam_caption": "A boy in a jersey runs with a football on the pitch.",
+      "confidence": 0.9053
+    },
+    {
+      "image": "flickr8k_boy_football_field_019.jpg",
+      "category": "boy_football_field",
+      "references": [
+        "a boy is playing football on a green sports field",
+        "a young player kicks a soccer ball across the grassy field",
+        "a boy in a jersey runs with a football on the pitch",
+        "a child is playing soccer with a white ball on the green turf",
+        "a football player kicks the ball toward the goal on a field"
+      ],
+      "greedy_caption": "A boy in a jersey runs with a football on the pitch.",
+      "beam_caption": "A boy in a jersey runs with a football on the pitch.",
+      "confidence": 0.906
+    },
+    {
+      "image": "flickr8k_boat_water_sunset_017.jpg",
+      "category": "boat_water_sunset",
+      "references": [
+        "a sailboat is floating on calm blue water during a golden sunset",
+        "a small boat sails across the ocean under an orange sunset sky",
+        "a white boat on the lake reflects the warm evening sun",
+        "a wooden boat is gliding over the water at sunset",
+        "a sailboat travels across the sea as the sun sets on the horizon"
+      ],
+      "greedy_caption": "A sailboat is floating on calm blue water during a golden sunset.",
+      "beam_caption": "A sailboat travels across the sea as the sun sets on the horizon.",
+      "confidence": 0.9062
+    },
+    {
+      "image": "flickr8k_boat_water_sunset_018.jpg",
+      "category": "boat_water_sunset",
+      "references": [
+        "a sailboat is floating on calm blue water during a golden sunset",
+        "a small boat sails across the ocean under an orange sunset sky",
+        "a white boat on the lake reflects the warm evening sun",
+        "a wooden boat is gliding over the water at sunset",
+        "a sailboat travels across the sea as the sun sets on the horizon"
+      ],
+      "greedy_caption": "A sailboat is floating on calm blue water during a golden sunset.",
+      "beam_caption": "A sailboat travels across the sea as the sun sets on the horizon.",
+      "confidence": 0.9061
+    },
+    {
+      "image": "flickr8k_boat_water_sunset_019.jpg",
+      "category": "boat_water_sunset",
+      "references": [
+        "a sailboat is floating on calm blue water during a golden sunset",
+        "a small boat sails across the ocean under an orange sunset sky",
+        "a white boat on the lake reflects the warm evening sun",
+        "a wooden boat is gliding over the water at sunset",
+        "a sailboat travels across the sea as the sun sets on the horizon"
+      ],
+      "greedy_caption": "A sailboat is floating on calm blue water during a golden sunset.",
+      "beam_caption": "A sailboat travels across the sea as the sun sets on the horizon.",
+      "confidence": 0.9059
+    }
+  ]
+}
